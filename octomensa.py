@@ -1,8 +1,9 @@
 #!/bin/python
-import datetime
-import requests
 import bs4
+import datetime
+import hashlib
 import json
+import requests
 import schedule
 import subprocess
 import sys
@@ -29,7 +30,7 @@ def main():
         schedule.every().day.at(arguments.daemon_timestring).do(
             every_day, arguments=arguments)
         print(
-            f'Running in daemon mode, retrieval every workday at {arguments.daemon_timestring}')
+            f'Running in daemon mode, retrieval every day at {arguments.daemon_timestring}')
 
         while True:
             schedule.run_pending()
@@ -37,7 +38,8 @@ def main():
 
     # run only once if daemon argument is not provided
     else:
-        retrive_and_output(arguments)
+        message, file_list = retrive_and_compose(arguments)
+        output_result(arguments, message, file_list)
 
 
 def every_day(arguments):
@@ -53,18 +55,20 @@ def every_day(arguments):
     today = datetime.datetime.today().replace(
         hour=0, minute=0, second=0, microsecond=0)
     print(f'Everyday callback started on {today.strftime("%A, %d/%m/%y")}')
-    retrive_and_output(arguments)
+    message, file_list = retrive_and_compose(arguments)
+    output_result(arguments, message, file_list)
     print('Everyday callback terminated')
 
 
-def retrive_and_output(arguments):
-    """Starting point to retrieve the required menus based on the provided arguments. Triggers the download of menus, potentially in multiple languages, merges the outputs, posts the results to the desired outlet. 
+def retrive_and_compose(arguments):
+    """Starting point to retrieve the required menus based on the provided arguments. Triggers the download of menus, potentially in multiple languages, merges the outputs, and returns the result. 
 
     Arguments:
     arguments -- the command line arguments given to the application
 
     Return arguments:
-    (none)
+    final_message -- a text message containing the result if screenshot mode is off
+    final_file_list -- a list of files containing the screenshots if screenshot mode is on
     """
 
     # setup variables and directories
@@ -75,10 +79,6 @@ def retrive_and_output(arguments):
         languages_to_process = ['de', 'en']
     else:
         languages_to_process = [arguments.lang]
-
-    if arguments.channel_id:
-        mattermost_token = open(os.path.join(
-            subscript_path, '../secret/mattermost-token.txt'), 'r').readline().replace('\n', '')
 
     # main part: iterate through languages and create desired results
     final_message = ''
@@ -92,12 +92,32 @@ def retrive_and_output(arguments):
     if arguments.lang == 'bi' and arguments.screenshot:
         final_file_list = stitch_screenshots(final_file_list)
 
+    return (final_message, final_file_list)
+
+
+def output_result(arguments, message, file_list):
+    """Outputs the generated result to the desired outlet.
+
+    Arguments:
+    arguments -- the command line arguments given to the application
+    message -- message to be output
+    file_list -- files to be output
+
+    Return arguments:
+    (none)
+    """
+
+    # get Mattermost token if posting is active
+    if arguments.channel_id:
+        mattermost_token = open(os.path.join(
+            subscript_path, '../secret/mattermost-token.txt'), 'r').readline().replace('\n', '')
+
     # print or post results
     if arguments.channel_id:
         post_mattermost(mattermost_token, arguments.channel_id,
-                        final_message, final_file_list)
-    elif len(final_message) > 0:
-        print(final_message, end='')  # omits newline symbol
+                        message, file_list)
+    elif len(message) > 0:
+        print(message, end='')  # omits newline symbol
 
 
 def process_query_for_language(lang, arguments):
@@ -523,6 +543,39 @@ def post_mattermost(token, channel_id, message, attachments=[]):
         'file_ids': upload_file_ids
     }
     response = session.post(mattermost_post_url, data=json.dumps(post_data))
+
+
+def compute_message_hash(message):
+    """Computes the SHA-1 hash of a message.
+    
+    Arguments:
+    message -- the message to hash
+    
+    Return arguments:
+    hash -- the SHA-1 hash of the message
+    """
+    return hashlib.sha1(bytes(message, 'utf-8')).hexdigest()
+
+
+def compute_file_list_hash(file_list):
+    """Computes the combined SHA-1 hash of all files in the file list.
+    
+    Arguments:
+    file_list -- the list of files to hash
+    
+    Return arguments:
+    hash -- the combined SHA-1 hash of all files
+    """
+    concat_hashes = ''
+
+    for file_name in file_list:
+        file_handle = open(file_name, 'rb')
+        file_hash = hashlib.sha1(file_handle.read()).hexdigest()
+        concat_hashes += file_hash
+        file_handle.close()
+
+    return hashlib.sha1(bytes(concat_hashes, 'utf-8')).hexdigest()
+
 
 
 if __name__ == '__main__':
