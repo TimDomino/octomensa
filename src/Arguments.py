@@ -46,5 +46,8 @@ def parse_command_arguments():
                         help="upload the result to Mattermost, takes the channel ID as parameter", dest='channel_id')
     parser.add_argument('-d', '--daemon', action='store',
                         help='run as daemon to retrieve plan every day at the given clock time string, e.g., 08:00', dest='daemon_timestring')
-
+    parser.add_argument('-dmin', '--daemon-repeat-minutes', type=int, default=-1,
+                        help='when in daemon mode, interval in which the menu should be checked for updates, default is -1 for never')
+    parser.add_argument('-dend', '--daemon-repeat-end-time', action='store', default='23:59',
+                        help='when in daemon mode, clock time string until which repetition should run, default is 23:59')
     return parser.parse_args()

@@ -31,6 +31,8 @@ def main():
             every_day, arguments=arguments)
         print(
             f'Running in daemon mode, retrieval every day at {arguments.daemon_timestring}')
+        if arguments.daemon_repeat_minutes > 0:
+            print(f'Repeat retrieval and only notify on changes every {arguments.daemon_repeat_minutes} minutes until {arguments.daemon_repeat_end_time}')
 
         while True:
             schedule.run_pending()
@@ -57,7 +59,40 @@ def every_day(arguments):
     print(f'Everyday callback started on {today.strftime("%A, %d/%m/%y")}')
     message, file_list = retrive_and_compose(arguments)
     output_result(arguments, message, file_list)
+    message_hash = compute_message_hash(message)
+    files_hash = compute_file_list_hash(file_list)
     print('Everyday callback terminated')
+
+    if arguments.daemon_repeat_minutes > 0:
+        schedule.every(arguments.daemon_repeat_minutes).minutes.until(arguments.daemon_repeat_end_time).do(
+            callback_check_for_updates, arguments=arguments, message_hash=message_hash, files_hash=files_hash)
+        print(f'Scheduled update checks in {arguments.daemon_repeat_minutes}-minute intervals until {arguments.daemon_repeat_end_time}')
+
+
+def callback_check_for_updates(arguments, message_hash, files_hash):
+    """Callback function invoked for an update check during a single day when in daemon mode.
+
+    Arguments:
+    arguments -- the command line arguments given to the application
+    message_hash -- the previous message hash to compare against
+    files_hash -- the previous file list hash to compare against
+
+    Return arguments:
+    (none)
+    """
+    print(f'Update check running at {datetime.datetime.today().strftime("%H:%M")}')
+    message, file_list = retrive_and_compose(arguments)
+    new_message_hash = compute_message_hash(message)
+    new_files_hash = compute_file_list_hash(file_list)
+
+    if message_hash != new_message_hash or files_hash != new_files_hash:
+        message = 'Update:\n' + message
+        output_result(arguments, message, file_list)
+
+    schedule.every(arguments.daemon_repeat_minutes).minutes.until(arguments.daemon_repeat_end_time).do(
+            callback_check_for_updates, arguments=arguments, message_hash=new_message_hash, files_hash=new_files_hash)
+
+    return schedule.CancelJob # cancels the execution of this job because a new one with potentially new hashes has been created
 
 
 def retrive_and_compose(arguments):
