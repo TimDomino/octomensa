@@ -14,7 +14,7 @@ class MenuList:
         self.menu_items = []
 
     def __str__(self, lang_shorthand, compact=False, colored=False):
-        final_string = f'{weekdays[lang_shorthand][self.date.weekday()]}, {self.date.strftime(date_format)}\n'
+        final_string = f'{weekdays[lang_shorthand][self.date.weekday()]}, {self.date.strftime(date_format_output)}\n'
         final_string += (len(final_string)+1) * '-' + '\n'
 
         for menu_item in self.menu_items:

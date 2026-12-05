@@ -2,13 +2,13 @@
 ![](logo.png "OctoMensa Logo")
 # OctoMensa - What's on the Menu?
 
-Your favorite command-line tool for finding out what's on the menu at all of Aachen's finest dining places
+Your favorite command-line tool for finding out what's on the menu at all of Aachen's finest dining places. Adjusted for the website update in December 2026.
 
 ![](teaser.png "OctoMensa Teaser Screenshot")
 
 ## Usage Examples
 
-Print today's menu at Mensa Academica (empty if there is no offer today):
+Print today's menu (or the menu of the next business day) at Mensa Academica:
 ```
 python octomensa.py -m acad
 ```
@@ -18,9 +18,9 @@ Color the output to highlight vegetarian and vegan dishes:
 python octomensa.py -m acad -c
 ```
 
-Print the next menu (offset = 1) together with the menu afterwards (future = 1):
+Print the menu of a particular date, defaults to today's menu if invalid or not available:
 ```
-python octomensa.py -m acad -o1 -f1
+python octomensa.py -m acad --date YYYY-MM-DD
 ```
 
 Print today's menu in German, filtered for vegetarian dishes only:
@@ -103,12 +103,8 @@ options:
   -h, --help            show this help message and exit
   -m, --mensa {vita,acad,ahor,temp,baye,kmac,eupe,sued,juel}
                         the mensa to retrieve the menu for, default is 'vita'
-  -p, --past [NUM_PAST]
-                        print previous NUM_PAST menus, default is all
-  -f, --future [NUM_FUTURE]
-                        print next NUM_FUTURE menus, default is all
-  -o, --offset NUM_OFFSET
-                        offset the output by NUM_OFFSET menus, default is 0
+  --date DATE           get menu for date in format YYYY-MM-DD, default is today or the next day
+                        with a menu, which is also selected if the parameter is present but invalid
   -v, --vegetarian      only show vegetarian options
   -vv, --vegan          only show vegan options
   -l, --long            use long instead of compact output, including dish
@@ -122,6 +118,12 @@ options:
   -d, --daemon DAEMON_TIMESTRING
                         run as daemon to retrieve plan every day at the given
                         clock time string, e.g., 08:00
+  -dmin, --daemon-repeat-minutes DAEMON_REPEAT_MINUTES
+                        when in daemon mode, interval in which the menu should be checked for updates,
+                        default is -1 for never
+  -dend, --daemon-repeat-end-time DAEMON_REPEAT_END_TIME
+                        when in daemon mode, clock time string until which repetition should run, default
+                        is 23:59
 
 Available locations are Mensa Vita (vita), Mensa Academica (acad), Mensa
 Ahornstraße (ahor), Bistro Templergraben (temp), Mensa Bayernallee (baye),

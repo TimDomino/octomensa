@@ -1,15 +1,14 @@
-.OLV.odd {
-    background-color: #c2dec7 !important;
+.msp-gericht, .msp-beilagen {
+    background-color: #bbbbbb !important;
+    color: #000000 !important;
 }
 
-.OLV.even {
-    background-color: #c7e3cc !important;
+.msp-diet-olv {
+    background-color: #65a479 !important;
+    color: #000000 !important;
 }
 
-.vegan.odd {
-    background-color: #dde3c1 !important;
-}
-
-.vegan.even {
-    background-color: #e2e8c5 !important;
+.msp-diet-vegan {
+    background-color: #246031 !important;
+    color: #ffffff !important;
 }

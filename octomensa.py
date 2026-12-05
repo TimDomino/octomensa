@@ -57,6 +57,11 @@ def every_day(arguments):
     today = datetime.datetime.today().replace(
         hour=0, minute=0, second=0, microsecond=0)
     print(f'Everyday callback started on {today.strftime("%A, %d/%m/%y")}')
+
+    if today.weekday() > 4: # Saturday or Sunday
+        print(f'Not a weekday. Skipping.')
+        return
+
     message, file_list = retrive_and_compose(arguments)
     output_result(arguments, message, file_list)
     message_hash = compute_message_hash(message)
@@ -119,9 +124,9 @@ def retrive_and_compose(arguments):
     final_message = ''
     final_file_list = []
     for lang in languages_to_process:
-        (message, file_list) = process_query_for_language(lang, arguments)
+        (message, file_path) = process_query_for_language(lang, arguments)
         final_message += message
-        final_file_list = final_file_list + file_list
+        final_file_list.append(file_path)
 
     # stich images together in bilingual mode
     if arguments.lang == 'bi' and arguments.screenshot:
@@ -167,32 +172,39 @@ def process_query_for_language(lang, arguments):
     file list -- a list of files containing the screenshots resulting from the query (empty when text mode is defined)
     """
 
-    sub_url = plan_url.replace(
-        '$(MENSA_NAME)', mensa_names[arguments.mensa][0])
+    if lang == 'en': # different mensa IDs for English and German
+        sub_url = plan_url.replace(
+            '$(MENSA_ID)', mensa_names[arguments.mensa][2])
+    elif lang == 'de':
+        sub_url = plan_url.replace(
+            '$(MENSA_ID)', mensa_names[arguments.mensa][3])
+
+    # add date parameter to URL or remove parameter from URL
+    if arguments.date:
+       sub_url = sub_url.replace('$(DATE)', arguments.date) 
+    else:
+       sub_url = sub_url.replace('&msp_day=$(DATE)', '') 
+
+    # set correct URL stem for language
     sub_url = sub_url.replace(
         '$(LANG_MODIFIER)', lang_modifiers[lang])
 
     soup = download_current_menu_data(
         sub_url, arguments.vegetarian, arguments.vegan, arguments.color, arguments.lang == 'bi')
-    menu_list = get_all_menus(soup)
-    relative_list = get_relative_list(menu_list)
-    print_list = get_print_list(
-        relative_list, arguments.num_offset, arguments.num_past, arguments.num_future)
 
-    # check if filter criteria yielded any result that should be output
-    if print_list.count(True) > 0:
+    day_menu = get_menu(soup)
 
-        # output screenshot if this mode is selected
-        if arguments.screenshot:
-            screenshot_list = take_screenshots(menu_list, relative_list,
-                                               print_list, lang, screenshot_directory, arguments.mensa)
-            return ('', screenshot_list)
+    # output screenshot if this mode is selected
+    if arguments.screenshot:
+        date_indicator = arguments.date if arguments.date else datetime.datetime.today().strftime('%Y-%m-%d')
+        screenshot_file_name = take_screenshot(lang, screenshot_directory, f'{arguments.mensa}-{date_indicator}')
+        return ('', screenshot_file_name)
 
-        # output text by default
-        else:
-            print_string = print_relevant_menus(
-                menu_list, print_list, lang, arguments.long, arguments.color)
-            return (print_string, [])
+    # output text by default
+    else:
+        print_string = day_menu.__str__(
+                lang_shorthand=lang, compact=not arguments.long, colored=arguments.color) + '\n'
+        return (print_string, [])
 
     return ('', [])
 
@@ -249,7 +261,7 @@ def download_current_menu_data(suburl, vegetarian_only, vegan_only, color_highli
 
 
 def filter_soup(soup, vegetarian_only, vegan_only):
-    """Filters the downloaded HTML page of the menus for vegetarian or vegan meals only.
+    """Filters the downloaded HTML page by removing unnecessary elements and selecting vegetarian or vegan meals only if requested.
 
     Arguments:
     soup -- the BeautifulSoup object containing the downloaded HTML source
@@ -260,40 +272,31 @@ def filter_soup(soup, vegetarian_only, vegan_only):
     soup -- a modified BeautifulSoup object with the desired filters applied
     """
 
-    # return input if no filtering is required
-    if not vegetarian_only and not vegan_only:
-        return soup
+    elements_to_remove = []
 
-    # when removing an element, flip odd even assignment for following items
-    flip_odd_even = False
+    # remove unnecessary elements blocking screenshots
+    script_tags = soup.find_all('script')
+    elements_to_remove += script_tags
 
-    for menu_row in soup.find_all('tr'):
-        # other rows related to other stuff like side dishes can be skipped
-        if not menu_row.has_attr('class'):
-            continue
+    elements_to_remove.append(soup.find('header'))
+    elements_to_remove.append(soup.find('div', 'wp-block-cover')) # header
+    elements_to_remove.append(soup.find('form', 'msp-mensa-form'))
+    elements_to_remove.append(soup.find('div', 'msp-plan-entry')) # headline saying which price is for which person
+    elements_to_remove.append(soup.find('div', 'msp-header'))
+    elements_to_remove.append(soup.find('div', 'msp-filter'))
+    elements_to_remove.append(soup.find('div', 'msp-legende'))
+    elements_to_remove.append(soup.find('div', 'wp-block-cover alignfull'))
 
-        # menus not matching the filter criteria can be removed
-        if (vegan_only and 'vegan' not in menu_row['class']) \
-                or (vegetarian_only and ('vegan' not in menu_row['class'] and 'OLV' not in menu_row['class'])):
-            menu_row.decompose()
-            flip_odd_even = not flip_odd_even
-            continue
-
-        # make sure menu of each day starts on odd row coloring, even after removals
-        if menu_row.find_previous_sibling() == None:
-            if 'even' in menu_row['class']:
-                flip_odd_even = True
-            else:
-                flip_odd_even = False
-
-        # perform the flip for the current row if required
-        if flip_odd_even:
-            if 'odd' in menu_row['class']:
-                menu_row['class'].remove('odd')
-                menu_row['class'].append('even')
-            elif 'even' in menu_row['class']:
-                menu_row['class'].remove('even')
-                menu_row['class'].append('odd')
+    # check if dishes have to be removed due to filter
+    for menu_item_node in soup.find_all('li', 'msp-gericht'):
+        if vegan_only and not 'msp-diet-vegan' in menu_item_node['class']:
+            elements_to_remove.append(menu_item_node)
+        elif vegetarian_only and (not 'msp-diet-olv' in menu_item_node['class'] and not 'msp-diet-vegan' in menu_item_node['class']):
+            elements_to_remove.append(menu_item_node)
+    
+    # remove identified elements
+    for element in elements_to_remove:
+        element.decompose()
 
     return soup
 
@@ -316,56 +319,39 @@ def add_stylesheet_to_soup(soup, path):
     return soup
 
 
-def get_all_menus(soup):
-    """Parses the provided BeautifulSoup object for all available menus on the corresponding webpage.
+def get_menu(soup):
+    """Parses the soup for all dishes available on that day.
 
     Arguments:
-    soup -- the BeautifulSoup object containing the HTML source
+    soup -- the BeautifulSoup object containing the downloaded HTML source
 
     Return arguments:
-    menus -- a list of MenuList objects for each day presented on the page of the soup object
+    day_menu -- an instance of MenuList representing the dishes on that day
     """
 
-    menu_root_nodes = soup.find_all('div', 'preventBreak')
-    menus = []
-
-    for menu_root in menu_root_nodes:
-        day_menu = get_day_menu(menu_root)
-        menus.append(day_menu)
-
-    return menus
-
-
-def get_day_menu(menu_root_node):
-    """Parses the provided DOM root node of a single day for all dishes available on that day.
-
-    Arguments:
-    menu_root_node -- the node of the original BeautifulSoup object referring to the requested day
-
-    Return arguments:
-    day_menu -- an instande of MenuList representing the dishes on that day
-    """
-
-    date_string = get_text_or_default(menu_root_node.find('a'))
-    date_string = date_string.split(',')[1].lstrip()  # remove weekday
-    datetime_object = datetime.datetime.strptime(date_string, date_format)
+    date_bar_node = soup.find('ul', 'msp-tab-list') 
+    active_bar_node = date_bar_node.find('li', 'msp-tab--active')
+    date_url = active_bar_node.find('a')['href']
+    date_position = date_url.find('msp_day')
+    date_string = date_url[date_position+8:date_position+18]
+    datetime_object = datetime.datetime.strptime(date_string, date_format_input)
     day_menu = MenuList(datetime_object)
 
-    menu_table = menu_root_node.find('table', 'menues')
+    menu_table = soup.find('div', 'msp-plan')
 
-    for menu_item_row in menu_table.find_all('tr'):
-        item_type = get_text_or_default(
-            menu_item_row.find('span', 'menue-category'))
-        item_description = get_text_or_default(
-            menu_item_row.find('span', 'expand-nutr'))
-        item_price = get_text_or_default(menu_item_row.find(
-            'span', 'menue-price'), default='Unknown Price')
-        vegetarian = 'OLV' in menu_item_row['class']
-        vegan = 'vegan' in menu_item_row['class']
+    for menu_item_row in menu_table.find_all('li', 'msp-gericht'):
+        item_type = get_text_or_default(menu_item_row.find('strong', 'msp-gericht-kategorie'), 'Uncategorized') 
+        item_description = get_text_or_default(menu_item_row.find('span', 'msp-gericht-name')) 
+        item_description = ' '.join(item_description.split(' '))
+        item_type = item_type.replace(':','')
+        item_price = get_text_or_default(menu_item_row.find('span', 'msp-preis-student')) 
+        vegetarian = 'msp-diet-olv' in menu_item_row['class']
+        vegan = 'msp-diet-vegan' in menu_item_row['class']
+
         menu_item = MenuItem(item_type, item_description,
                              item_price, vegetarian, vegan)
         day_menu.menu_items.append(menu_item)
-
+        
     return day_menu
 
 
@@ -402,118 +388,33 @@ def get_text_or_default(html, default=""):
     return return_string
 
 
-def get_relative_list(menu_list):
-    """Takes a list of MenuList instances and computes their relative distance to today's date. 
+def take_screenshot(lang, output_dir, filename_prefix):
+    """Creates a screenshot of the currently downloaded menu plan
 
     Arguments:
-    menu_list -- the list of MenuList instances to create the relative list for
-
-    Return arguments:
-    relative_list -- a list of same length as menu_list, with each item containing an integer representing the distance to today's date. Today's menu refers to 0, the last menu before today to -1, the menu before that to -2, and so on. The next menu after today refers to 1, the menu after that to 2, and so on.
-    """
-
-    today = datetime.datetime.today().replace(
-        hour=0, minute=0, second=0, microsecond=0)
-    relative_list = list(map(lambda menu: (menu.date-today).days, menu_list))
-    relative_list = list(map(lambda id: sign(id), relative_list))
-    past_days = relative_list.count(-1)
-    future_days = relative_list.count(1)
-
-    for i in range(past_days):
-        relative_list[i] = -past_days
-        past_days = past_days - 1
-
-    for j in range(future_days):
-        relative_list[-(j+1)] = future_days
-        future_days = future_days - 1
-
-    return relative_list
-
-
-def get_print_list(relative_list, num_offset, num_past, num_future):
-    """Takes a relative list describing the available menus and computes a print list stating which of these menus match the desired filter criteria. 
-
-    Arguments:
-    relative_list -- a list of integers describing the distance of each menu to today's date, see get_relative_list()
-    num_offset -- the number of entries to offset the calculation. An offset of 1, for example, takes the next menu in the future as the reference for the following parameters
-    num_past -- the number of menus in the past from the reference menu to be included in the output. If num_offset is 0, the reference day is today.
-    num_future -- the number of menus in the future from the reference menu to be included in the output. If num_offset is 0, the reference day is today.
-
-    Return arguments:
-    print_list -- a list of same length as relative_list, with each item containing a boolean stating whether the corresponding menu should be output based on the filter criteria.
-    """
-
-    print_list = [False for i in range(len(relative_list))]
-
-    for i in range(len(relative_list)):
-        if (relative_list[i] < num_offset and relative_list[i] >= -num_past+num_offset) or \
-           (relative_list[i] > num_offset and relative_list[i] <= num_future+num_offset) or \
-           (relative_list[i] == num_offset):
-
-            print_list[i] = True
-
-    return print_list
-
-
-def print_relevant_menus(menu_list, print_list, lang_shorthand, long_output, colored):
-    """Creates textual output describing the menus of interest by applying the print list from get_print_list() to the menu list from get_all_menus() 
-
-    Arguments:
-    menu_list -- a list of MenuList instances representing the downloaded menus
-    print_list -- a list of booleans, same length as menu_list, with each boolean indicating whether the corresponding menu should be printed
-    lang_shorthand -- the language to print the weekdays in, can be either 'en' or 'de'
-    colored -- a boolean indicating if terminal colors should be used for the output
-
-    Return arguments:
-    output_print_string -- the resulting string of menus
-    """
-
-    output_print_string = ''
-
-    for i in range(len(print_list)):
-        if print_list[i]:
-            output_print_string += menu_list[i].__str__(
-                lang_shorthand=lang_shorthand, compact=not long_output, colored=colored) + '\n'
-
-    return output_print_string
-
-
-def take_screenshots(menu_list, relative_list, print_list, lang, output_dir, filename_prefix):
-    """Creates screenshots of all menus of interest by applying the print list from get_print_list() to the menu list from get_all_menus()
-
-    Arguments:
-    menu_list -- a list of MenuList instances representing the downloaded menus
-    relative_list -- a list of integers describing the distance of each menu to today's date, see get_relative_list()
-    print_list -- a list of booleans, same length as menu_list, with each boolean indicating whether the corresponding menu should be printed
     lang -- a language indicator used in the filename of the output
+    output_dir -- the directory to write the screenshot to
+    filename_prefix -- a prefix to be applied to the filename
 
     Return arguments:
-    screenshot_list -- a list of filenames of the created screenshots
+    screenshot_file_path -- the path to the created screenshot, including its file name
     """
 
     options = webdriver.FirefoxOptions()
+    options.add_argument("--width=3840")
+    options.add_argument("--height=2160")
     options.add_argument("--headless")
     browser = webdriver.Firefox(options=options)
     browser.get('file://' + os.path.join(download_site_dir, download_site_name))
-    menu_accordion_items = browser.find_elements(
-        By.CSS_SELECTOR, '.preventBreak')
+    menu_root_node = browser.find_element(
+        By.CSS_SELECTOR, '.msp-plan')
 
-    screenshot_list = []
-    for i in range(len(print_list)):
-        if print_list[i]:
-
-            # if today is first screenshot, then do not click
-            if not (len(screenshot_list) == 0 and relative_list[i] == 0):
-                menu_accordion_items[i].click()
-                time.sleep(1)
-
-            file_name = f'{filename_prefix}-{menu_list[i].date.strftime("%Y-%m-%d")}-{lang}'
-            file_path = f'{output_dir}/{file_name}.png'
-            menu_accordion_items[i].screenshot(file_path)
-            screenshot_list.append(file_path)
+    file_name = f'{filename_prefix}-{lang}'
+    file_path = f'{output_dir}/{file_name}.png'
+    menu_root_node.screenshot(file_path)
 
     browser.quit()
-    return screenshot_list
+    return file_path
 
 
 def stitch_screenshots(screenshot_list):
