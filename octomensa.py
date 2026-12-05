@@ -40,7 +40,7 @@ def main():
 
     # run only once if daemon argument is not provided
     else:
-        message, file_list = retrive_and_compose(arguments)
+        message, file_list = retrieve_and_compose(arguments)
         output_result(arguments, message, file_list)
 
 
@@ -62,7 +62,7 @@ def every_weekday(arguments):
         print(f'Not a weekday. Skipping.')
         return
 
-    message, file_list = retrive_and_compose(arguments)
+    message, file_list = retrieve_and_compose(arguments)
     output_result(arguments, message, file_list)
     message_hash = compute_message_hash(message)
     files_hash = compute_file_list_hash(file_list)
@@ -86,7 +86,7 @@ def callback_check_for_updates(arguments, message_hash, files_hash):
     (none)
     """
     print(f'Update check running at {datetime.datetime.today().strftime("%H:%M")}')
-    message, file_list = retrive_and_compose(arguments)
+    message, file_list = retrieve_and_compose(arguments)
     new_message_hash = compute_message_hash(message)
     new_files_hash = compute_file_list_hash(file_list)
 
@@ -100,7 +100,7 @@ def callback_check_for_updates(arguments, message_hash, files_hash):
     return schedule.CancelJob # cancels the execution of this job because a new one with potentially new hashes has been created
 
 
-def retrive_and_compose(arguments):
+def retrieve_and_compose(arguments):
     """Starting point to retrieve the required menus based on the provided arguments. Triggers the download of menus, potentially in multiple languages, merges the outputs, and returns the result. 
 
     Arguments:
