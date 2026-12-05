@@ -33,7 +33,7 @@ def parse_command_arguments():
     parser.add_argument('-l', '--long', action='store_true',
                         help="use long instead of compact output, including dish category")
     parser.add_argument('-c', '--color', action='store_true',
-                        help="use colored output, default is false")
+                        help="use colored output based on dish type (meat/vegetarian/vegan), default is false")
     parser.add_argument('-lg', '--lang', help="select the language to retrieve, default is 'en'",
                         choices=['en', 'de', 'bi'], default='en')
     parser.add_argument('-s', '--screenshot', action='store_true',
