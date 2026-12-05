@@ -9,7 +9,7 @@ download_site_name = 'mensa.html'
 # settings related to data source
 base_url = 'https://www.studierendenwerk-aachen.de/'
 plan_url = '$(LANG_MODIFIER)/?msp_mensa=$(MENSA_ID)&msp_day=$(DATE)#msp-speiseplan-auswahl'
-additional_files = [] # files to download for website styling
+additional_files = []  # files to download for website styling
 lang_modifiers = {'en': 'en/food', 'de': 'essen'}
 
 # all mensas: shorthand, full name, ID English, ID German

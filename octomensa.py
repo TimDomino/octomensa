@@ -32,7 +32,8 @@ def main():
         print(
             f'Running in daemon mode, retrieval every day at {arguments.daemon_timestring}')
         if arguments.daemon_repeat_minutes > 0:
-            print(f'Repeat retrieval and only notify on changes every {arguments.daemon_repeat_minutes} minutes until {arguments.daemon_repeat_end_time}')
+            print(
+                f'Repeat retrieval and only notify on changes every {arguments.daemon_repeat_minutes} minutes until {arguments.daemon_repeat_end_time}')
 
         while True:
             schedule.run_pending()
@@ -58,7 +59,7 @@ def every_weekday(arguments):
         hour=0, minute=0, second=0, microsecond=0)
     print(f'Everyday callback started on {today.strftime("%A, %d/%m/%y")}')
 
-    if today.weekday() > 4: # Saturday or Sunday
+    if today.weekday() > 4:  # Saturday or Sunday
         print(f'Not a weekday. Skipping.')
         return
 
@@ -71,7 +72,8 @@ def every_weekday(arguments):
     if arguments.daemon_repeat_minutes > 0:
         schedule.every(arguments.daemon_repeat_minutes).minutes.until(arguments.daemon_repeat_end_time).do(
             callback_check_for_updates, arguments=arguments, message_hash=message_hash, files_hash=files_hash)
-        print(f'Scheduled update checks in {arguments.daemon_repeat_minutes}-minute intervals until {arguments.daemon_repeat_end_time}')
+        print(
+            f'Scheduled update checks in {arguments.daemon_repeat_minutes}-minute intervals until {arguments.daemon_repeat_end_time}')
 
 
 def callback_check_for_updates(arguments, message_hash, files_hash):
@@ -85,7 +87,8 @@ def callback_check_for_updates(arguments, message_hash, files_hash):
     Return arguments:
     (none)
     """
-    print(f'Update check running at {datetime.datetime.today().strftime("%H:%M")}')
+    print(
+        f'Update check running at {datetime.datetime.today().strftime("%H:%M")}')
     message, file_list = retrieve_and_compose(arguments)
     new_message_hash = compute_message_hash(message)
     new_files_hash = compute_file_list_hash(file_list)
@@ -95,9 +98,10 @@ def callback_check_for_updates(arguments, message_hash, files_hash):
         output_result(arguments, message, file_list)
 
     schedule.every(arguments.daemon_repeat_minutes).minutes.until(arguments.daemon_repeat_end_time).do(
-            callback_check_for_updates, arguments=arguments, message_hash=new_message_hash, files_hash=new_files_hash)
+        callback_check_for_updates, arguments=arguments, message_hash=new_message_hash, files_hash=new_files_hash)
 
-    return schedule.CancelJob # cancels the execution of this job because a new one with potentially new hashes has been created
+    # cancels the execution of this job because a new one with potentially new hashes has been created
+    return schedule.CancelJob
 
 
 def retrieve_and_compose(arguments):
@@ -172,7 +176,7 @@ def process_query_for_language(lang, arguments):
     file list -- a list of files containing the screenshots resulting from the query (empty when text mode is defined)
     """
 
-    if lang == 'en': # different mensa IDs for English and German
+    if lang == 'en':  # different mensa IDs for English and German
         sub_url = plan_url.replace(
             '$(MENSA_ID)', mensa_names[arguments.mensa][2])
     elif lang == 'de':
@@ -181,9 +185,9 @@ def process_query_for_language(lang, arguments):
 
     # add date parameter to URL or remove parameter from URL
     if arguments.date:
-       sub_url = sub_url.replace('$(DATE)', arguments.date) 
+        sub_url = sub_url.replace('$(DATE)', arguments.date)
     else:
-       sub_url = sub_url.replace('&msp_day=$(DATE)', '') 
+        sub_url = sub_url.replace('&msp_day=$(DATE)', '')
 
     # set correct URL stem for language
     sub_url = sub_url.replace(
@@ -196,14 +200,16 @@ def process_query_for_language(lang, arguments):
 
     # output screenshot if this mode is selected
     if arguments.screenshot:
-        date_indicator = arguments.date if arguments.date else datetime.datetime.today().strftime('%Y-%m-%d')
-        screenshot_file_name = take_screenshot(lang, screenshot_directory, f'{arguments.mensa}-{date_indicator}')
+        date_indicator = arguments.date if arguments.date else datetime.datetime.today(
+        ).strftime('%Y-%m-%d')
+        screenshot_file_name = take_screenshot(
+            lang, screenshot_directory, f'{arguments.mensa}-{date_indicator}')
         return ('', screenshot_file_name)
 
     # output text by default
     else:
         print_string = day_menu.__str__(
-                lang_shorthand=lang, compact=not arguments.long, colored=arguments.color) + '\n'
+            lang_shorthand=lang, compact=not arguments.long, colored=arguments.color) + '\n'
         return (print_string, [])
 
     return ('', [])
@@ -279,9 +285,10 @@ def filter_soup(soup, vegetarian_only, vegan_only):
     elements_to_remove += script_tags
 
     elements_to_remove.append(soup.find('header'))
-    elements_to_remove.append(soup.find('div', 'wp-block-cover')) # header
+    elements_to_remove.append(soup.find('div', 'wp-block-cover'))  # header
     elements_to_remove.append(soup.find('form', 'msp-mensa-form'))
-    elements_to_remove.append(soup.find('div', 'msp-plan-entry')) # headline saying which price is for which person
+    # headline saying which price is for which person
+    elements_to_remove.append(soup.find('div', 'msp-plan-entry'))
     elements_to_remove.append(soup.find('div', 'msp-header'))
     elements_to_remove.append(soup.find('div', 'msp-filter'))
     elements_to_remove.append(soup.find('div', 'msp-legende'))
@@ -293,7 +300,7 @@ def filter_soup(soup, vegetarian_only, vegan_only):
             elements_to_remove.append(menu_item_node)
         elif vegetarian_only and (not 'msp-diet-olv' in menu_item_node['class'] and not 'msp-diet-vegan' in menu_item_node['class']):
             elements_to_remove.append(menu_item_node)
-    
+
     # remove identified elements
     for element in elements_to_remove:
         element.decompose()
@@ -329,29 +336,33 @@ def get_menu(soup):
     day_menu -- an instance of MenuList representing the dishes on that day
     """
 
-    date_bar_node = soup.find('ul', 'msp-tab-list') 
+    date_bar_node = soup.find('ul', 'msp-tab-list')
     active_bar_node = date_bar_node.find('li', 'msp-tab--active')
     date_url = active_bar_node.find('a')['href']
     date_position = date_url.find('msp_day')
     date_string = date_url[date_position+8:date_position+18]
-    datetime_object = datetime.datetime.strptime(date_string, date_format_input)
+    datetime_object = datetime.datetime.strptime(
+        date_string, date_format_input)
     day_menu = MenuList(datetime_object)
 
     menu_table = soup.find('div', 'msp-plan')
 
     for menu_item_row in menu_table.find_all('li', 'msp-gericht'):
-        item_type = get_text_or_default(menu_item_row.find('strong', 'msp-gericht-kategorie'), 'Uncategorized') 
-        item_description = get_text_or_default(menu_item_row.find('span', 'msp-gericht-name')) 
+        item_type = get_text_or_default(menu_item_row.find(
+            'strong', 'msp-gericht-kategorie'), 'Uncategorized')
+        item_description = get_text_or_default(
+            menu_item_row.find('span', 'msp-gericht-name'))
         item_description = ' '.join(item_description.split(' '))
-        item_type = item_type.replace(':','')
-        item_price = get_text_or_default(menu_item_row.find('span', 'msp-preis-student')) 
+        item_type = item_type.replace(':', '')
+        item_price = get_text_or_default(
+            menu_item_row.find('span', 'msp-preis-student'))
         vegetarian = 'msp-diet-olv' in menu_item_row['class']
         vegan = 'msp-diet-vegan' in menu_item_row['class']
 
         menu_item = MenuItem(item_type, item_description,
                              item_price, vegetarian, vegan)
         day_menu.menu_items.append(menu_item)
-        
+
     return day_menu
 
 
@@ -483,10 +494,10 @@ def post_mattermost(token, channel_id, message, attachments=[]):
 
 def compute_message_hash(message):
     """Computes the SHA-1 hash of a message.
-    
+
     Arguments:
     message -- the message to hash
-    
+
     Return arguments:
     hash -- the SHA-1 hash of the message
     """
@@ -495,10 +506,10 @@ def compute_message_hash(message):
 
 def compute_file_list_hash(file_list):
     """Computes the combined SHA-1 hash of all files in the file list.
-    
+
     Arguments:
     file_list -- the list of files to hash
-    
+
     Return arguments:
     hash -- the combined SHA-1 hash of all files
     """
@@ -511,7 +522,6 @@ def compute_file_list_hash(file_list):
         file_handle.close()
 
     return hashlib.sha1(bytes(concat_hashes, 'utf-8')).hexdigest()
-
 
 
 if __name__ == '__main__':
