@@ -28,7 +28,7 @@ def main():
     # run in daemon mode if argument provided
     if arguments.daemon_timestring:
         schedule.every().day.at(arguments.daemon_timestring).do(
-            every_day, arguments=arguments)
+            every_weekday, arguments=arguments)
         print(
             f'Running in daemon mode, retrieval every day at {arguments.daemon_timestring}')
         if arguments.daemon_repeat_minutes > 0:
@@ -44,8 +44,8 @@ def main():
         output_result(arguments, message, file_list)
 
 
-def every_day(arguments):
-    """Callback function invoked every day at the specified time string when in daemon mode.
+def every_weekday(arguments):
+    """Callback function invoked every day at the specified time string when in daemon mode, terminates directly when not a weekday as no menus are offered on the weekend.
 
     Arguments:
     arguments -- the command line arguments given to the application
