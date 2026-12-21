@@ -1,4 +1,5 @@
 import argparse
+import datetime
 from .Constants import mensa_names
 
 
@@ -24,8 +25,8 @@ def parse_command_arguments():
         epilog=list_of_mensas)
     parser.add_argument('-m', '--mensa', help="the mensa to retrieve the menu for, default is 'vita'",
                         choices=mensa_names.keys(), default=list(mensa_names.keys())[0])
-    parser.add_argument('--date', action='store',
-                        help="get menu for date in format YYYY-MM-DD, default is today or the next day with a menu, which is also selected if the parameter is present but invalid")
+    parser.add_argument('--date', action='store', help="get menu for date in format YYYY-MM-DD, default is today",
+                        default=datetime.datetime.today().strftime('%Y-%m-%d'))
     parser.add_argument('-v', '--vegetarian', action='store_true',
                         help="only show vegetarian options")
     parser.add_argument('-vv', '--vegan', action='store_true',

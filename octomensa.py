@@ -130,7 +130,8 @@ def retrieve_and_compose(arguments):
     for lang in languages_to_process:
         (message, file_path) = process_query_for_language(lang, arguments)
         final_message += message
-        final_file_list.append(file_path)
+        if len(file_path) > 0:
+            final_file_list.append(file_path)
 
     # stich images together in bilingual mode
     if arguments.lang == 'bi' and arguments.screenshot:
@@ -151,16 +152,17 @@ def output_result(arguments, message, file_list):
     (none)
     """
 
+    if message == '' and file_list == []:
+        print('No menu available. Skipping output.')
+        return
+
     # get Mattermost token if posting is active
     if arguments.channel_id:
         mattermost_token = open(os.path.join(
             subscript_path, '../secret/mattermost-token.txt'), 'r').readline().replace('\n', '')
-
-    # print or post results
-    if arguments.channel_id:
         post_mattermost(mattermost_token, arguments.channel_id,
                         message, file_list)
-    elif len(message) > 0:
+    else:
         print(message, end='')  # omits newline symbol
 
 
@@ -173,7 +175,7 @@ def process_query_for_language(lang, arguments):
 
     Return arguments:
     message -- the text message output resulting from the query (empty when screenshot mode is defined)
-    file list -- a list of files containing the screenshots resulting from the query (empty when text mode is defined)
+    file name -- a file name containing the screenshot resulting from the query (empty when text mode is defined)
     """
 
     if lang == 'en':  # different mensa IDs for English and German
@@ -183,11 +185,8 @@ def process_query_for_language(lang, arguments):
         sub_url = plan_url.replace(
             '$(MENSA_ID)', mensa_names[arguments.mensa][3])
 
-    # add date parameter to URL or remove parameter from URL
-    if arguments.date:
-        sub_url = sub_url.replace('$(DATE)', arguments.date)
-    else:
-        sub_url = sub_url.replace('&msp_day=$(DATE)', '')
+    # add date parameter to URL
+    sub_url = sub_url.replace('$(DATE)', arguments.date)
 
     # set correct URL stem for language
     sub_url = sub_url.replace(
@@ -198,21 +197,22 @@ def process_query_for_language(lang, arguments):
 
     day_menu = get_menu(soup)
 
-    # output screenshot if this mode is selected
-    if arguments.screenshot:
-        date_indicator = arguments.date if arguments.date else datetime.datetime.today(
-        ).strftime('%Y-%m-%d')
-        screenshot_file_name = take_screenshot(
-            lang, screenshot_directory, f'{arguments.mensa}-{date_indicator}')
-        return ('', screenshot_file_name)
+    # check if retrieved date matches the query (for non-existing menus, the website defaults to some date)
+    if day_menu.date.strftime('%Y-%m-%d') == arguments.date:
 
-    # output text by default
-    else:
-        print_string = day_menu.__str__(
-            lang_shorthand=lang, compact=not arguments.long, colored=arguments.color) + '\n'
-        return (print_string, [])
+        # output screenshot if this mode is selected
+        if arguments.screenshot:
+            screenshot_file_name = take_screenshot(
+                lang, screenshot_directory, f'{arguments.mensa}-{arguments.date}')
+            return ('', screenshot_file_name)
 
-    return ('', [])
+        # output text by default
+        else:
+            print_string = day_menu.__str__(
+                lang_shorthand=lang, compact=not arguments.long, colored=arguments.color) + '\n'
+            return (print_string, '')
+
+    return ('', '')
 
 
 def download_current_menu_data(suburl, vegetarian_only, vegan_only, color_highlight, add_row_padding):
