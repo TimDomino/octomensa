@@ -57,6 +57,7 @@ def every_weekday(arguments):
 
     today = datetime.datetime.today().replace(
         hour=0, minute=0, second=0, microsecond=0)
+    arguments.date = today.strftime('%Y-%m-%d') # update date to today to not retrieve menu of when program was started
     print(f'Everyday callback started on {today.strftime("%A, %d/%m/%y")}')
 
     if today.weekday() > 4:  # Saturday or Sunday
